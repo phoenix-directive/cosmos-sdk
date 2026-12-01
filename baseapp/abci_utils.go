@@ -393,9 +393,13 @@ func (h *DefaultProposalHandler) ProcessProposalHandler() sdk.ProcessProposalHan
 			maxBlockGas = b.MaxGas
 		}
 
-		for _, txBytes := range req.Txs {
+		for i, txBytes := range req.Txs {
 			tx, err := h.txVerifier.ProcessProposalVerifyTx(txBytes)
 			if err != nil {
+				// ProcessProposal only communicates a status back to CometBFT, so
+				// without logging, the cause of a proposal rejection is unobservable
+				// to node operators.
+				ctx.Logger().Error("proposal tx verification failed; rejecting proposal", "tx_index", i, "total_txs", len(req.Txs), "err", err)
 				return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
 			}
 
@@ -406,6 +410,7 @@ func (h *DefaultProposalHandler) ProcessProposalHandler() sdk.ProcessProposalHan
 				}
 
 				if totalTxGas > uint64(maxBlockGas) {
+					ctx.Logger().Error("proposal exceeds max block gas; rejecting proposal", "total_tx_gas", totalTxGas, "max_block_gas", maxBlockGas, "tx_index", i)
 					return &abci.ResponseProcessProposal{Status: abci.ResponseProcessProposal_REJECT}, nil
 				}
 			}
